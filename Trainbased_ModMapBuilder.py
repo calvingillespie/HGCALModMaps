@@ -103,6 +103,8 @@ train_id = cass_df['MB'].unique().tolist() #List of unique MB values
 
 ############Train Labeling###############
 
+#Checkpoint
+
 #Determining order of the train labeling
 for train in train_id:
     train_df = cass_df[(cass_df.MB == train)] 
@@ -110,7 +112,7 @@ for train in train_id:
     if train_df.wagon.nunique() == 1:   #If all wagon values are the same, classify as HD or Scint
         if train < 40:
             isHD.append(train)
-        else:
+        elif train > 5000:
             isScint.append(train)
 
     engine_df = train_df[train_df.isEngine == True] #Making dataframe for the engine and the engine center
@@ -164,10 +166,13 @@ else: # B and D Cassettes
 
 #Defining variables used for coloring and labeling
 train_num = 0
-Scint_train_num = 3
+Scint_train_num = 4
 engine_locations = []
 temp = 0
 
+
+######################################################################################################################################
+######################################################################################################################################
 
 print("Drawing Modules...")
 for train in train_id:
@@ -176,6 +181,11 @@ for train in train_id:
     East_num = 1
     HD_num = 1
     Scint_num = 1
+    T_West_num = 0 #Train Amount
+    T_East_num = 0 #Train Amount
+
+    if train in isScint:
+         Scint_train_num -= 1
 
     train_df = cass_df[(cass_df.MB == train)] #making df for the train
     cass_json_df['MB'] = pd.to_numeric(cass_json_df['MB'], errors='coerce')
@@ -268,6 +278,7 @@ for train in train_id:
         ############Sorting the modules in each wagon df###############
 
         #Sorting the sections of the trains to order out from the engine
+
         if cassnum % 2 == 1 and row.MB not in isScint:            #odd casset num
             #Get the target y-value from the first row
             y_row = sub_train_df['Mod_center'].iloc[0][1]
@@ -292,7 +303,7 @@ for train in train_id:
 
             #Clean up by dropping the temporary columns
             sub_train_df = sub_train_df.drop(columns=['Is_Y_Match', 'Distance'])
-  
+
         elif cassnum % 2 == 0 and row.MB not in isScint:
             # Get the target x and y values from the first row
             # We need both coordinates to anchor our 60-degree line
@@ -328,7 +339,7 @@ for train in train_id:
 
         ############Drawing each module###############
 
-        text_color = 0;
+        text_color = 0
 
         for index, row in sub_train_df.iterrows():
             #Setting color
@@ -418,9 +429,11 @@ for train in train_id:
                     module_text = module_text[0] + '10'
             elif row.wagon == 0:  #Labeling for west LD modules
                 module_text = "W" + str(West_num)
+                T_West_num += 1
                 West_num += 1
             else: #Labeling for east LD modules
                 module_text = "E" + str(East_num)
+                T_East_num += 1
                 East_num += 1
 
             #Adding module info to dictionary for json file
@@ -430,13 +443,14 @@ for train in train_id:
                 daqLinks = row.dataLinks_hd
 
             module_dict = {'u':row.u, 'v':row.v, 'p':row.p, 'q':row.q, 'type':row.typecode, 'nROCs':row.nROCs, 'i_rot':row.irot, 'trigLinks':row.trigLinks, 'daqLinks':daqLinks}
+            
             if row.MB in isScint:
                 json_info[f"{layer}{cass_label[cassnum]}"][f"{Scint_train_label}{Scint_train_num}"].update({module_text:module_dict})
             else:    
                 json_info[f"{layer}{cass_label[cassnum]}"][f"{train_labels[str(train)]}"].update({module_text:module_dict})
-            
+
             if coords == "uv":
-                module_text += f"\n{{\\H23;({row.u},{row.v})}}" # <--- Change "H23" to change u,v text size
+                 module_text += f"\n{{\\H23;({row.u},{row.v})}}" # <--- Change "H23" to change u,v text size
             elif coords == "pq":
                module_text += f"\n{{\\H23;({row.p},{row.q})}}" 
 
@@ -476,16 +490,18 @@ for train in train_id:
         ).set_location(insert = insert ,attachment_point=5 )
         #Set Location of text
 
+        #Add train information
+
+#Checkpoint
 
         ############Adding labeling to the edges of each train###############
 
         t_label_coords = train_func.find_traintext_loc(layer, cassnum, row, train_df, isHD, isScint)
-        
-
      
         #Invert for B and D
         #Adding text for train labels
-
+        
+        print("DEBUG:", row.MB, isScint, row.MB in isScint, Scint_train_label, t_label_coords)
         if cassnum == 2 or cassnum == 4: # B and D Cassettes
 
             if row.MB in isScint:
@@ -500,7 +516,7 @@ for train in train_id:
                   temp += 1
             else:
                   train_text = train_labels[str(row.MB)]
-        print (temp)
+        print("DRAWING LABEL:", train_text)
 
         msp.add_mtext(  #mtext allows for multi-line text to be printed
             train_text, 
@@ -514,6 +530,10 @@ for train in train_id:
             insert=t_label_coords,                         # The coordinate point
             attachment_point=5  # The MTEXT equivalent of CENTER
         )
+   
+        if train not in isScint and train_labels[str(train)].startswith("LD"):
+             train_dict = {'nWModules':T_West_num, 'nEModules': T_East_num}
+             json_info[f"{layer}{cass_label[cassnum]}"][f"{train_labels[str(train)]}"].update({"Train_Info":train_dict})
 
 ############Adding Cassette Label#############
 casstxt = "Cassette "+str(layer-26)+str(cass_label[cassnum])+"("+str(layer)+str(cass_label[cassnum])+")"
